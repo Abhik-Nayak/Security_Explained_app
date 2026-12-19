@@ -24,3 +24,7 @@ BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 # Session
 SESSION_SECRET = get_required_env("SESSION_SECRET")
 SESSION_EXPIRE_MINUTES = int(os.getenv("SESSION_EXPIRE_MINUTES", "60"))
+
+# Cookie
+SESSION_COOKIE_NAME = "session_id"
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"  # true only with HTTPS

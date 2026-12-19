@@ -9,6 +9,8 @@ from app.services.user_service import (
 )
 from app.core.security import hash_password, verify_password
 from app.models.user import RegisterUserRequest, LoginUserRequest
+from app.services.session_service import create_session
+from app.core.cookies import set_session_cookie
 
 # All routes in this file start with /auth and are grouped under "Auth" in /docs
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -77,11 +79,18 @@ async def login_user(login_data: LoginUserRequest):
             status_code=403,
         )
 
-    # 5. Success (no session/cookie yet -> added in Phase 2)
-    return success_response(
+   # 5. Create a session in MongoDB
+    session_id = await create_session(user["_id"])
+
+
+    # 6. Build the response and attach the session cookie to it
+    response = success_response(
         message="Login successful",
         data=to_public_user(user),
     )
+    set_session_cookie(response, session_id)
+    return response
+
 
 # POST /auth/logout
 @router.post("/logout")
@@ -91,3 +100,4 @@ async def logout_user():
     #   2. Mark that session as revoked in MongoDB
     #   3. Delete the cookie from the browser
     return success_response(message="Logged out successfully")
+

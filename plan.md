@@ -21,11 +21,11 @@ Rules we follow:
 - [x] 1.4 `POST /auth/login` – find user, verify password (401 on wrong), return 200
 - [x] 1.5 `POST /auth/logout` – placeholder (finished in Phase 2)
 - [x] 1.6 Global error handlers so validation/HTTP errors use our response format
-- [ ] 1.7 Test all routes in Swagger UI (`/docs`)
+- [x] 1.7 Test all routes in Swagger UI (`/docs`)
 
 ## Phase 2 – Session Management (MongoDB sessions + HTTP-only cookies)
-- [ ] 2.1 Generate random session ID + store its hash in `sessions` collection
-- [ ] 2.2 Login sets HTTP-only cookie `session_id`
+- [x] 2.1 Generate random session ID + store its hash in `sessions` collection
+- [x] 2.2 Login sets HTTP-only cookie `session_id`
 - [ ] 2.3 Dependency `get_current_user` – reads cookie, checks session (401 if missing/expired)
 - [ ] 2.4 `GET /auth/me` – protected route returns logged-in user
 - [ ] 2.5 Logout revokes session in DB + deletes cookie
