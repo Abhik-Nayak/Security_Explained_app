@@ -17,10 +17,10 @@ Rules we follow:
 ## Phase 1 – Local Authentication (Register, Hash, Login, Logout)
 - [x] 1.1 User request schemas with Pydantic (`models/user.py`): register + login
 - [x] 1.2 Password hashing helpers (`core/security.py`): `hash_password`, `verify_password`
-- [ ] 1.3 `POST /auth/register` – validate, check duplicate email (409), save user (201)
-- [ ] 1.4 `POST /auth/login` – find user, verify password (401 on wrong), return 200
-- [ ] 1.5 `POST /auth/logout` – placeholder (finished in Phase 2)
-- [ ] 1.6 Global error handlers so validation/HTTP errors use our response format
+- [x] 1.3 `POST /auth/register` – validate, check duplicate email (409), save user (201)
+- [x] 1.4 `POST /auth/login` – find user, verify password (401 on wrong), return 200
+- [x] 1.5 `POST /auth/logout` – placeholder (finished in Phase 2)
+- [x] 1.6 Global error handlers so validation/HTTP errors use our response format
 - [ ] 1.7 Test all routes in Swagger UI (`/docs`)
 
 ## Phase 2 – Session Management (MongoDB sessions + HTTP-only cookies)
