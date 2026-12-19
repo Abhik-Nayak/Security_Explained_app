@@ -22,3 +22,12 @@ async def create_session(user_id) -> str:
     await sessions.insert_one(new_session)
 
     return session_id  # raw value: only the browser keeps this
+
+async def find_active_session(session_id: str):
+    """Return the session if it exists, is not revoked and not expired. Else None."""
+    sessions = get_sessions_collection()
+    return await sessions.find_one({
+        "session_id_hash": hash_session_id(session_id),
+        "revoked": False,
+        "expires_at": {"$gt": datetime.now(timezone.utc)},  # $gt = greater than (still in future)
+    })

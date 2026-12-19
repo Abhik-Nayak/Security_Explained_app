@@ -11,6 +11,9 @@ from app.core.security import hash_password, verify_password
 from app.models.user import RegisterUserRequest, LoginUserRequest
 from app.services.session_service import create_session
 from app.core.cookies import set_session_cookie
+from fastapi import APIRouter, Depends
+
+from app.core.dependencies import get_current_user
 
 # All routes in this file start with /auth and are grouped under "Auth" in /docs
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -79,7 +82,7 @@ async def login_user(login_data: LoginUserRequest):
             status_code=403,
         )
 
-   # 5. Create a session in MongoDB
+    # 5. Create a session in MongoDB
     session_id = await create_session(user["_id"])
 
 
@@ -101,3 +104,10 @@ async def logout_user():
     #   3. Delete the cookie from the browser
     return success_response(message="Logged out successfully")
 
+# GET /auth/protected-test  -> temporary, replaced by /auth/me in Step 2.4
+@router.get("/protected-test")
+async def test_protected_route(current_user: dict = Depends(get_current_user)):
+    return success_response(
+        message=f"Hello {current_user['name']}, you are logged in",
+        data=to_public_user(current_user),
+    )

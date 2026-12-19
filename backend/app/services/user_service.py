@@ -1,13 +1,17 @@
 from datetime import datetime, timezone
 
 from app.database.mongodb import get_users_collection
-
+from bson import ObjectId
 
 async def find_user_by_email(email: str):
     """Return the user document for this email, or None if not found."""
     users = get_users_collection()
     return await users.find_one({"email": email})
 
+async def find_user_by_id(user_id: ObjectId):
+    """Return the user document for this _id, or None if not found."""
+    users = get_users_collection()
+    return await users.find_one({"_id": user_id})
 
 async def create_local_user(name: str, email: str, password_hash: str) -> dict:
     """Save a new email/password user in MongoDB and return the saved document."""
