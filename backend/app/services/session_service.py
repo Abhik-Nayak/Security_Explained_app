@@ -31,3 +31,11 @@ async def find_active_session(session_id: str):
         "revoked": False,
         "expires_at": {"$gt": datetime.now(timezone.utc)},  # $gt = greater than (still in future)
     })
+
+async def revoke_session(session_id: str):
+    """Mark a session as revoked so it can never be used again."""
+    sessions = get_sessions_collection()
+    await sessions.update_one(
+        {"session_id_hash": hash_session_id(session_id)},       # which session
+        {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc)}},  # what to change
+    )

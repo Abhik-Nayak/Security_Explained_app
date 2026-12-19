@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Request
 from pymongo.errors import DuplicateKeyError
 
 from app.core.response import success_response, error_response
@@ -9,11 +9,14 @@ from app.services.user_service import (
 )
 from app.core.security import hash_password, verify_password
 from app.models.user import RegisterUserRequest, LoginUserRequest
-from app.services.session_service import create_session
-from app.core.cookies import set_session_cookie
+from app.services.session_service import create_session, revoke_session
+from app.core.cookies import set_session_cookie, clear_session_cookie
 from fastapi import APIRouter, Depends
 
 from app.core.dependencies import get_current_user
+
+from app.core.config import SESSION_COOKIE_NAME
+
 
 # All routes in this file start with /auth and are grouped under "Auth" in /docs
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -95,19 +98,25 @@ async def login_user(login_data: LoginUserRequest):
     return response
 
 
-# POST /auth/logout
-@router.post("/logout")
-async def logout_user():
-    # TODO (Phase 2):
-    #   1. Read session_id from the cookie
-    #   2. Mark that session as revoked in MongoDB
-    #   3. Delete the cookie from the browser
-    return success_response(message="Logged out successfully")
-
-# GET /auth/protected-test  -> temporary, replaced by /auth/me in Step 2.4
-@router.get("/protected-test")
-async def test_protected_route(current_user: dict = Depends(get_current_user)):
+# GET /auth/me  -> who is logged in right now?
+@router.get("/me")
+async def get_logged_in_user(current_user: dict = Depends(get_current_user)):
     return success_response(
-        message=f"Hello {current_user['name']}, you are logged in",
+        message="Authenticated user fetched successfully",
         data=to_public_user(current_user),
     )
+
+# POST /auth/logout
+@router.post("/logout")
+async def logout_user(request: Request):
+    # 1. Read the session cookie (may be missing if already logged out)
+    session_id = request.cookies.get(SESSION_COOKIE_NAME)
+
+    # 2. Revoke it in MongoDB -> even a stolen copy of the cookie stops working
+    if session_id:
+        await revoke_session(session_id)
+
+    # 3. Tell the browser to delete the cookie
+    response = success_response(message="Logged out successfully")
+    clear_session_cookie(response)
+    return response

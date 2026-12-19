@@ -26,8 +26,8 @@ Rules we follow:
 ## Phase 2 – Session Management (MongoDB sessions + HTTP-only cookies)
 - [x] 2.1 Generate random session ID + store its hash in `sessions` collection
 - [x] 2.2 Login sets HTTP-only cookie `session_id`
-- [ ] 2.3 Dependency `get_current_user` – reads cookie, checks session (401 if missing/expired)
-- [ ] 2.4 `GET /auth/me` – protected route returns logged-in user
+- [x] 2.3 Dependency `get_current_user` – reads cookie, checks session (401 if missing/expired)
+- [x] 2.4 `GET /auth/me` – protected route returns logged-in user
 - [ ] 2.5 Logout revokes session in DB + deletes cookie
 - [ ] 2.6 Session expiry (`expires_at`) + MongoDB TTL index
 - [ ] 2.7 Frontend: React + TS (Vite) setup, `authService.ts`, Register/Login pages
