@@ -4,10 +4,10 @@ from app.core import config
 from app.core.response import success_response, error_response
 from app.models.user import RegisterUserRequest, LoginUserRequest
 from app.core.security import hash_password, verify_password
-from app.database.mongodb import database, ping_database, close_database_connection, get_users_collection
 from app.routes.auth import router as auth_router
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from app.database.mongodb import database, ping_database, close_database_connection, create_database_indexes
 
 from app.core.error_handlers import handle_validation_error, handle_http_error, handle_unexpected_error
 
@@ -19,8 +19,8 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Cannot connect to MongoDB. Check MONGODB_URI in .env")
     print(f"Connected to MongoDB database: {database.name}")
 
-  # Make email unique at the database level (safe to run on every start)
-    await get_users_collection().create_index("email", unique=True)
+    # Create all indexes (users + sessions)
+    await create_database_indexes()
 
     yield  # the app runs and handles requests here
 

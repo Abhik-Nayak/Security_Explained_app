@@ -1,0 +1,120 @@
+body {
+  margin: 0;
+  font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+  background: #f4f5f7;
+  color: #1f2328;
+}
+
+/* Card in the middle of the page */
+.auth-card {
+  max-width: 380px;
+  margin: 80px auto;
+  padding: 32px;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.auth-card h1 {
+  margin-top: 0;
+  font-size: 24px;
+}
+
+/* Form */
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.auth-form input {
+  padding: 10px;
+  font-size: 15px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+
+button {
+  padding: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  background: #2563eb;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: #93b4f5;
+  cursor: not-allowed;
+}
+
+/* Messages from the backend */
+.message {
+  margin: 0;
+  padding: 10px;
+  font-size: 14px;
+  border-radius: 6px;
+}
+
+.message.success {
+  color: #116329;
+  background: #dafbe1;
+}
+
+.message.error {
+  color: #a40e26;
+  background: #ffebe9;
+}
+
+.field-error {
+  margin: 0;
+  font-size: 13px;
+  color: #a40e26;
+}
+
+.switch-link {
+  margin-bottom: 0;
+  font-size: 14px;
+  text-align: center;
+}
+
+/* Dashboard */
+.user-table {
+  width: 100%;
+  margin-bottom: 20px;
+  font-size: 14px;
+  border-collapse: collapse;
+}
+
+.user-table th,
+.user-table td {
+  padding: 8px 4px;
+  text-align: left;
+  border-bottom: 1px solid #eaeef2;
+  word-break: break-all;
+}
+
+.user-table th {
+  width: 90px;
+  color: #59636e;
+}
+
+.logout-button {
+  width: 100%;
+  background: #cf222e;
+}
+
+.center-text {
+  margin-top: 80px;
+  text-align: center;
+}

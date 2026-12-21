@@ -28,10 +28,11 @@ Rules we follow:
 - [x] 2.2 Login sets HTTP-only cookie `session_id`
 - [x] 2.3 Dependency `get_current_user` – reads cookie, checks session (401 if missing/expired)
 - [x] 2.4 `GET /auth/me` – protected route returns logged-in user
-- [ ] 2.5 Logout revokes session in DB + deletes cookie
-- [ ] 2.6 Session expiry (`expires_at`) + MongoDB TTL index
-- [ ] 2.7 Frontend: React + TS (Vite) setup, `authService.ts`, Register/Login pages
-- [ ] 2.8 Frontend: `AuthContext.tsx`, `ProtectedRoute.tsx`, Dashboard calls `/auth/me`
+- [x] 2.5 Logout revokes session in DB + deletes cookie
+- [x] 2.6 Session expiry (`expires_at`) + MongoDB TTL index
+- [x] 2.7 Frontend: React + TS (Vite) setup, Vite proxy, `authService.ts`
+- [x] 2.8 Frontend: React Router + Register/Login pages
+- [x] 2.9 Frontend: `AuthContext.tsx`, `ProtectedRoute.tsx`, Dashboard calls `/auth/me` + logout
 
 ## Phase 3 – Google Sign-In (Authorization Code Flow + PKCE + OIDC)
 - [ ] 3.1 Create Google Cloud OAuth client, add env variables

@@ -1,0 +1,54 @@
+import { createContext, useContext, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { getCurrentUser, logoutUser } from "../services/authService";
+import type { User } from "../services/authService";
+
+// What every component can read from the auth context
+type AuthContextValue = {
+  user: User | null;                      // logged-in user, or null
+  isCheckingSession: boolean;             // true while asking /auth/me on page load
+  saveLoggedInUser: (user: User) => void; // call after a successful login
+  logout: () => Promise<void>;            // call to log out
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+// Wraps the whole app and keeps the logged-in user in one place
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+
+  // On page load / refresh: ask the backend "who am I?" (cookie is sent automatically)
+  useEffect(() => {
+    async function checkCurrentSession() {
+      const response = await getCurrentUser();
+      setUser(response.success && response.data ? response.data : null); // 200 -> user, 401 -> null
+      setIsCheckingSession(false);
+    }
+    checkCurrentSession();
+  }, []);
+
+  function saveLoggedInUser(loggedInUser: User) {
+    setUser(loggedInUser);
+  }
+
+  async function logout() {
+    await logoutUser(); // backend revokes session + deletes cookie
+    setUser(null);
+  }
+
+  return (
+    <AuthContext.Provider value={{ user, isCheckingSession, saveLoggedInUser, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+// Shortcut hook: const { user, logout } = useAuth();
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used inside <AuthProvider>");
+  }
+  return context;
+}
