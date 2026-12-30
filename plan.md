@@ -35,15 +35,16 @@ Rules we follow:
 - [x] 2.9 Frontend: `AuthContext.tsx`, `ProtectedRoute.tsx`, Dashboard calls `/auth/me` + logout
 
 ## Phase 3 – Google Sign-In (Authorization Code Flow + PKCE + OIDC)
-- [ ] 3.1 Create Google Cloud OAuth client, add env variables
-- [ ] 3.2 PKCE helpers: `code_verifier`, `code_challenge`, `state`, `nonce`
-- [ ] 3.3 `GET /auth/google` – build Google URL, store state/nonce/verifier, redirect
-- [ ] 3.4 `GET /auth/google/callback` – validate `state` (403 if mismatch)
-- [ ] 3.5 Exchange `code` for tokens at Google token endpoint
-- [ ] 3.6 Verify ID token (signature, iss, aud, exp, nonce) in `services/google_auth.py`
-- [ ] 3.7 Find or create user by Google `sub` (link to existing email account)
-- [ ] 3.8 Create our own session + cookie, redirect to frontend
-- [ ] 3.9 Frontend: "Continue with Google" button
+- [x] 3.1 Create Google Cloud OAuth client, add env variables
+- [x] 3.2 PKCE helpers: `code_verifier`, `code_challenge`, `state`, `nonce`
+- [x] 3.3 `GET /auth/google` – build Google URL, store nonce/verifier in DB + state in cookie, redirect
+- [x] 3.4 `GET /auth/google/callback` – validate `state` (403 if mismatch)
+- [x] 3.5 Exchange `code` for tokens at Google token endpoint
+- [x] 3.6 Verify ID token (signature, iss, aud, exp, nonce) in `services/google_auth.py`
+- [x] 3.7 Find or create user by Google `sub` (link to existing email account)
+- [x] 3.8 Create our own session + cookie, redirect to frontend
+- [x] 3.9 Frontend: "Continue with Google" button
+- [x] 3.10 Recap: full Phase 3 cycle (Google login round trip) in `my_understandings.md`
 
 ## Phase 4 – JWT (ID tokens, access tokens, refresh tokens, signatures)
 - [ ] 4.1 Decode a Google ID token manually – see header, payload, signature

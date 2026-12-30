@@ -118,3 +118,39 @@ button:disabled {
   margin-top: 80px;
   text-align: center;
 }
+
+/* Google login */
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0;
+  font-size: 13px;
+  color: #8c959f;
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  border-bottom: 1px solid #d0d7de;
+}
+
+.google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2328;
+  text-decoration: none;
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+
+.google-button:hover {
+  background: #f6f8fa;
+}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { loginUser } from "../services/authService";
 
@@ -10,8 +10,13 @@ function Login() {
   const location = useLocation();
   const { saveLoggedInUser } = useAuth();
 
+  const [searchParams] = useSearchParams();
+
   // Message sent from the Register page after a successful sign-up
   const successMessage = (location.state as { message?: string } | null)?.message ?? "";
+
+  // Error sent by the backend after a failed Google login: /login?error=...
+  const googleErrorMessage = searchParams.get("error") ?? "";
 
   // Form fields
   const [email, setEmail] = useState("");
@@ -43,6 +48,7 @@ function Login() {
   return (
     <form className="auth-form" onSubmit={handleLoginSubmit}>
       {successMessage && <p className="message success">{successMessage}</p>}
+      {googleErrorMessage && <p className="message error">{googleErrorMessage}</p>}
 
       <label>
         Email

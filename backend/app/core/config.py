@@ -28,3 +28,10 @@ SESSION_EXPIRE_MINUTES = int(os.getenv("SESSION_EXPIRE_MINUTES", "60"))
 # Cookie
 SESSION_COOKIE_NAME = "my_cookie"
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"  # true only with HTTPS
+
+# Google login flow (temporary data between /auth/google and the callback)
+GOOGLE_STATE_COOKIE_NAME = "google_oauth_state"
+GOOGLE_LOGIN_EXPIRE_MINUTES = 10  # user must finish Google login within 10 min
+GOOGLE_CLIENT_ID = get_required_env("GOOGLE_CLIENT_ID")
+GOOGLE_REDIRECT_URI = get_required_env("GOOGLE_REDIRECT_URI")
+GOOGLE_CLIENT_SECRET = get_required_env("GOOGLE_CLIENT_SECRET")

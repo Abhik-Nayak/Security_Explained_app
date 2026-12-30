@@ -11,6 +11,8 @@ from app.database.mongodb import database, ping_database, close_database_connect
 
 from app.core.error_handlers import handle_validation_error, handle_http_error, handle_unexpected_error
 
+from app.core.security import generate_state, generate_nonce, generate_code_verifier, create_code_challenge
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # ---- runs ONCE when the server starts ----
@@ -57,4 +59,24 @@ async def check_database_connection():
     return success_response(
         message="Database connected successfully",
         data={"database_name": database.name},
+    )
+
+# GET /test-pkce  -> temporary, to see the Google OAuth helper values (delete in 3.3)
+@app.get("/test-pkce")
+def test_pkce_helpers():
+    code_verifier = generate_code_verifier()
+
+    # Official example from the PKCE spec (RFC 7636) -> proves our function is correct
+    rfc_verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+    rfc_expected_challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+    return success_response(
+        message="PKCE helper test",
+        data={
+            "state": generate_state(),
+            "nonce": generate_nonce(),
+            "code_verifier": code_verifier,
+            "code_challenge": create_code_challenge(code_verifier),
+            "rfc_example_matches": create_code_challenge(rfc_verifier) == rfc_expected_challenge,
+        },
     )

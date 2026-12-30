@@ -1,6 +1,12 @@
 from fastapi.responses import Response
 
-from app.core.config import SESSION_COOKIE_NAME, SESSION_EXPIRE_MINUTES, COOKIE_SECURE
+from app.core.config import (
+    SESSION_COOKIE_NAME,
+    SESSION_EXPIRE_MINUTES,
+    COOKIE_SECURE,
+    GOOGLE_STATE_COOKIE_NAME,
+    GOOGLE_LOGIN_EXPIRE_MINUTES,
+)
 
 
 def set_session_cookie(response: Response, session_id: str):
@@ -8,12 +14,13 @@ def set_session_cookie(response: Response, session_id: str):
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=session_id,
-        httponly=True,                         # JavaScript cannot read it
-        secure=COOKIE_SECURE,                  # sent only over HTTPS (when true)
-        samesite="lax",                        # not sent on cross-site POST requests
-        max_age=SESSION_EXPIRE_MINUTES * 60,   # seconds; browser deletes it after this
-        path="/",                              # sent to every route of our API
+        httponly=True,  # JavaScript cannot read it
+        secure=COOKIE_SECURE,  # sent only over HTTPS (when true)
+        samesite="lax",  # not sent on cross-site POST requests
+        max_age=SESSION_EXPIRE_MINUTES * 60,  # seconds; browser deletes it after this
+        path="/",  # sent to every route of our API
     )
+
 
 def clear_session_cookie(response: Response):
     """Tell the browser to delete the session cookie (used in logout, Step 2.5)."""
@@ -24,3 +31,26 @@ def clear_session_cookie(response: Response):
         samesite="lax",
         path="/",
     )
+
+def set_google_state_cookie(response: Response, state: str):
+    """Remember the OAuth state in THIS browser (checked in the callback)."""
+    response.set_cookie(
+        key=GOOGLE_STATE_COOKIE_NAME,
+        value=state,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",  # still sent when Google redirects back (top-level GET)
+        max_age=GOOGLE_LOGIN_EXPIRE_MINUTES * 60,
+        path="/auth/google",  # only sent to /auth/google/... routes
+    )
+
+def clear_google_state_cookie(response: Response):
+    """Delete the state cookie after the callback (used in 3.4)."""
+    response.delete_cookie(
+        key=GOOGLE_STATE_COOKIE_NAME,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        path="/auth/google",
+    )
+

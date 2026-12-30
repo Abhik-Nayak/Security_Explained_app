@@ -16,6 +16,10 @@ def get_sessions_collection():
     """Return the 'sessions' collection (used in Phase 2)."""
     return database["sessions"]
 
+def get_google_login_requests_collection():
+    """Return 'google_login_requests' (temporary nonce + code_verifier per login attempt)."""
+    return database["google_login_requests"]
+
 async def ping_database() -> bool:
     """Send a 'ping' to MongoDB. Returns True if it answers."""
     try:
@@ -37,10 +41,22 @@ async def create_database_indexes():
     # users: no two accounts with the same email
     await users.create_index("email", unique=True)
 
+    # users: fast lookup by Google sub + one Google account can belong to only ONE user
+    await users.create_index(
+        "auth_providers.provider_user_id",
+        unique=True,
+        partialFilterExpression={"auth_providers.provider_user_id": {"$exists": True}},
+    )
+
     # sessions: fast lookup on every request (get_current_user)
     await sessions.create_index("session_id_hash", unique=True)
 
     # sessions: TTL index -> MongoDB deletes the document when expires_at is reached
     await sessions.create_index("expires_at", expireAfterSeconds=0)
+
+    # google_login_requests: lookup by state + auto-delete after expires_at
+    google_requests = get_google_login_requests_collection()
+    await google_requests.create_index("state", unique=True)
+    await google_requests.create_index("expires_at", expireAfterSeconds=0)
 
     print("MongoDB indexes are ready")
