@@ -20,7 +20,10 @@ async def handle_validation_error(request: Request, exc: RequestValidationError)
 
 async def handle_http_error(request: Request, exc: StarletteHTTPException):
     """404 (wrong URL), 405 (wrong method) and any HTTPException we raise."""
-    return error_response(message=str(exc.detail), status_code=exc.status_code)
+    response = error_response(message=str(exc.detail), status_code=exc.status_code)
+    if exc.headers:  # e.g. "Retry-After" for 429 (Step 5.4)
+        response.headers.update(exc.headers)
+    return response
 
 
 async def handle_unexpected_error(request: Request, exc: Exception):

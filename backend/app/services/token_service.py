@@ -174,3 +174,15 @@ async def revoke_refresh_token(refresh_token: str):
         {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc), "revoked_reason": "logout"}},
     )
     print(f"[JWT 6] logout -> refresh token {short(refresh_token)} REVOKED in MongoDB")
+
+
+# Step 5.5 — "logout from all devices"
+async def revoke_all_refresh_tokens_for_user(user_id) -> int:
+    """Revoke EVERY active refresh token of this user. Returns how many were revoked."""
+    refresh_tokens = get_refresh_tokens_collection()
+    result = await refresh_tokens.update_many(
+        {"user_id": user_id, "revoked": False},
+        {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc), "revoked_reason": "logout_all"}},
+    )
+    print(f"[SECURITY 5.5] revoked {result.modified_count} refresh token(s) for user {user_id}")
+    return result.modified_count

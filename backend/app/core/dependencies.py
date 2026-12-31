@@ -1,7 +1,9 @@
+import hmac
+
 from bson import ObjectId
 from fastapi import HTTPException, Request
 
-from app.core.config import SESSION_COOKIE_NAME
+from app.core.config import SESSION_COOKIE_NAME, CSRF_COOKIE_NAME, CSRF_HEADER_NAME
 from app.core.log_helpers import short
 from app.services.session_service import find_active_session
 from app.services.token_service import verify_access_token
@@ -65,4 +67,28 @@ async def get_current_user_from_access_token(request: Request) -> dict:
     if not user.get("is_active", True):
         raise HTTPException(status_code=403, detail="Forbidden: your account is disabled")
 
+    # 4. Step 5.6: tokens issued BEFORE "logout from all devices" are no longer accepted
+    tokens_revoked_at = user.get("tokens_revoked_at")
+    if tokens_revoked_at and claims["iat"] < tokens_revoked_at.timestamp():
+        print("[SECURITY 5.6] access token was issued before 'logout from all devices' -> 401")
+        raise HTTPException(status_code=401, detail="Unauthorized: access token was revoked, please log in again")
+
     return {"user": user, "claims": claims}
+
+
+# STEP 5.3 — CSRF double-submit check for routes that rely on cookies
+async def verify_csrf_token(request: Request):
+    """Cookie 'csrf_token' must equal header 'X-CSRF-Token', else 403.
+
+    Why it works: another site can make the browser SEND our cookies,
+    but it can't READ them -> it can't copy the value into the header.
+    """
+    cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
+    header_token = request.headers.get(CSRF_HEADER_NAME)
+    print(f"[SECURITY 5.3] {request.method} {request.url.path} -> CSRF cookie={short(cookie_token)}  header={short(header_token)}")
+
+    if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
+        print("[SECURITY 5.3] FAILED -> CSRF token missing or does not match -> 403")
+        raise HTTPException(status_code=403, detail="Forbidden: CSRF token missing or invalid")
+
+    print("[SECURITY 5.3] CSRF check passed")

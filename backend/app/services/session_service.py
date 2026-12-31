@@ -39,3 +39,14 @@ async def revoke_session(session_id: str):
         {"session_id_hash": hash_session_id(session_id)},       # which session
         {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc)}},  # what to change
     )
+
+# Step 5.5 — "logout from all devices"
+async def revoke_all_sessions_for_user(user_id) -> int:
+    """Revoke EVERY active session of this user. Returns how many were revoked."""
+    sessions = get_sessions_collection()
+    result = await sessions.update_many(
+        {"user_id": user_id, "revoked": False},
+        {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc), "revoked_reason": "logout_all"}},
+    )
+    print(f"[SECURITY 5.5] revoked {result.modified_count} session(s) for user {user_id}")
+    return result.modified_count

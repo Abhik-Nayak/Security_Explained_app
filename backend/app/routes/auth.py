@@ -13,27 +13,33 @@ from app.services.user_service import (
 from app.core.security import (
     hash_password, verify_password,
     generate_state, generate_nonce, generate_code_verifier, create_code_challenge,
+    generate_csrf_token,
 )
 from app.models.user import RegisterUserRequest, LoginUserRequest
 from app.models.token import InspectTokenRequest
-from app.services.session_service import create_session, revoke_session
+from app.services.session_service import create_session, revoke_session, revoke_all_sessions_for_user
 from app.services.token_service import (
     inspect_jwt_without_verifying,
     create_access_token,
     create_refresh_token,
     rotate_refresh_token,
     revoke_refresh_token,
+    revoke_all_refresh_tokens_for_user,
 )
-from app.services.user_service import find_user_by_id
+from app.services.user_service import find_user_by_id, mark_all_tokens_revoked
 from app.core.cookies import (
     set_session_cookie, clear_session_cookie,
     set_google_state_cookie, clear_google_state_cookie,
     set_refresh_cookie, clear_refresh_cookie,
+    set_csrf_cookie, clear_csrf_cookie,
 )
-from app.core.dependencies import get_current_user, get_current_user_from_access_token
+from app.core.dependencies import get_current_user, get_current_user_from_access_token, verify_csrf_token
 from app.core.log_helpers import short
+from app.core.rate_limit import rate_limit
 
-from app.core.config import SESSION_COOKIE_NAME, GOOGLE_STATE_COOKIE_NAME, FRONTEND_URL, REFRESH_COOKIE_NAME
+from app.core.config import (
+    SESSION_COOKIE_NAME, GOOGLE_STATE_COOKIE_NAME, FRONTEND_URL, REFRESH_COOKIE_NAME, CSRF_COOKIE_NAME,
+)
 
 from fastapi.responses import RedirectResponse
 
@@ -54,7 +60,7 @@ def redirect_to_frontend_login(error_message: str):
     return response
 
 # POST /auth/register
-@router.post("/register")
+@router.post("/register", dependencies=[Depends(rate_limit("register", max_requests=5, window_seconds=60))])
 async def register_user(user_data: RegisterUserRequest):
     email = user_data.email.lower()  # "Abhik@Mail.com" and "abhik@mail.com" = same user
 
@@ -87,7 +93,7 @@ async def register_user(user_data: RegisterUserRequest):
     )
 
 # POST /auth/login
-@router.post("/login")
+@router.post("/login", dependencies=[Depends(rate_limit("login", max_requests=5, window_seconds=60))])
 async def login_user(login_data: LoginUserRequest):
     email = login_data.email.lower()
 
@@ -130,6 +136,7 @@ async def login_user(login_data: LoginUserRequest):
     )
     set_session_cookie(response, session_id)
     set_refresh_cookie(response, refresh_token)
+    set_csrf_cookie(response, generate_csrf_token())  # Step 5.3: new CSRF token per login
     return response
 
 # GET /auth/me  -> who is logged in right now?
@@ -141,7 +148,7 @@ async def get_logged_in_user(current_user: dict = Depends(get_current_user)):
     )
 
 # POST /auth/logout
-@router.post("/logout")
+@router.post("/logout", dependencies=[Depends(verify_csrf_token)])
 async def logout_user(request: Request):
     # 1. Read the session cookie (may be missing if already logged out)
     session_id = request.cookies.get(SESSION_COOKIE_NAME)
@@ -155,10 +162,11 @@ async def logout_user(request: Request):
     if refresh_token:
         await revoke_refresh_token(refresh_token)
 
-    # 4. Tell the browser to delete both cookies
+    # 4. Tell the browser to delete the cookies
     response = success_response(message="Logged out successfully")
     clear_session_cookie(response)
     clear_refresh_cookie(response)
+    clear_csrf_cookie(response)
     return response
 
 # GET /auth/google  -> start Google Sign-In
@@ -269,6 +277,7 @@ async def handle_google_callback(
     response = RedirectResponse(url=f"{FRONTEND_URL}/dashboard", status_code=302)
     set_session_cookie(response, session_id)
     set_refresh_cookie(response, refresh_token)
+    set_csrf_cookie(response, generate_csrf_token())  # Step 5.3
     clear_google_state_cookie(response)
     print(f"[B9] set 'session_id' cookie + cleared state cookie -> 302 redirect to {FRONTEND_URL}/dashboard")
     print("=====================================================================\n")
@@ -280,7 +289,13 @@ async def handle_google_callback(
 # =====================================================================
 
 # POST /auth/refresh  -> exchange the refresh cookie for a NEW access token (and a NEW refresh token)
-@router.post("/refresh")
+@router.post(
+    "/refresh",
+    dependencies=[
+        Depends(rate_limit("refresh", max_requests=30, window_seconds=60)),  # Step 5.4
+        Depends(verify_csrf_token),                                           # Step 5.3
+    ],
+)
 async def refresh_access_token(request: Request):
     print("\n========== [JWT 5] POST /auth/refresh ==========")
 
@@ -360,3 +375,44 @@ async def decode_any_jwt(token_data: InspectTokenRequest):
         message="JWT decoded (WARNING: signature NOT verified - anyone can read a JWT, only the signature proves it is real)",
         data=decoded,
     )
+
+
+# =====================================================================
+# PHASE 5 — Production security routes
+# =====================================================================
+
+# GET /auth/csrf  -> Step 5.3: give the browser a CSRF cookie if it doesn't have one yet
+@router.get("/csrf")
+async def get_csrf_token(request: Request):
+    response = success_response(message="CSRF token is ready (stored in the 'csrf_token' cookie)")
+    if not request.cookies.get(CSRF_COOKIE_NAME):
+        set_csrf_cookie(response, generate_csrf_token())
+        print("[SECURITY 5.3] issued a new CSRF cookie")
+    return response
+
+
+# POST /auth/logout-all  -> Step 5.5: end the login on EVERY device (phone, laptop, ...)
+@router.post("/logout-all", dependencies=[Depends(verify_csrf_token)])
+async def logout_from_all_devices(current_user: dict = Depends(get_current_user)):
+    print(f"\n========== [SECURITY 5.5] POST /auth/logout-all for {current_user['email']} ==========")
+
+    # 1. Revoke every session + every refresh token of this user (all devices)
+    sessions_revoked = await revoke_all_sessions_for_user(current_user["_id"])
+    refresh_tokens_revoked = await revoke_all_refresh_tokens_for_user(current_user["_id"])
+
+    # 2. Step 5.6: access tokens (JWT) can't be deleted -> mark "everything before now is invalid"
+    await mark_all_tokens_revoked(current_user["_id"])
+
+    # 3. Clear cookies in THIS browser
+    response = success_response(
+        message="Logged out from all devices successfully",
+        data={
+            "sessions_revoked": sessions_revoked,
+            "refresh_tokens_revoked": refresh_tokens_revoked,
+        },
+    )
+    clear_session_cookie(response)
+    clear_refresh_cookie(response)
+    clear_csrf_cookie(response)
+    print("[SECURITY 5.5] cookies cleared in this browser -> 200")
+    return response

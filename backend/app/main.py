@@ -1,17 +1,22 @@
-from fastapi import FastAPI
 from contextlib import asynccontextmanager
-from app.core import config
-from app.core.response import success_response, error_response
-from app.models.user import RegisterUserRequest, LoginUserRequest
-from app.core.security import hash_password, verify_password
-from app.routes.auth import router as auth_router
+
+from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from app.database.mongodb import database, ping_database, close_database_connection, create_database_indexes
 
+from app.core import config
 from app.core.error_handlers import handle_validation_error, handle_http_error, handle_unexpected_error
+from app.core.response import success_response, error_response
+from app.database.mongodb import (
+    database,
+    ping_database,
+    close_database_connection,
+    create_database_indexes,
+    cleanup_expired_auth_data,
+)
+from app.routes.auth import router as auth_router
 
-from app.core.security import generate_state, generate_nonce, generate_code_verifier, create_code_challenge
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -21,8 +26,11 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Cannot connect to MongoDB. Check MONGODB_URI in .env")
     print(f"Connected to MongoDB database: {database.name}")
 
-    # Create all indexes (users + sessions)
+    # Create all indexes (users, sessions, google_login_requests, refresh_tokens)
     await create_database_indexes()
+
+    # Step 5.6: remove anything already expired
+    await cleanup_expired_auth_data()
 
     yield  # the app runs and handles requests here
 
@@ -30,25 +38,43 @@ async def lifespan(app: FastAPI):
     await close_database_connection()
     print("MongoDB connection closed")
 
+
 # Create the FastAPI application
 app = FastAPI(
     title="Authentication System API",
     description="Learning auth: sessions, Google OIDC, JWT",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
 )
 
-app.include_router(auth_router)  # all /auth routes are in auth.py
+# Step 5.1 — CORS: which websites (origins) may call this API from the browser
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[config.FRONTEND_URL],        # ONLY our React app (never "*" with cookies)
+    allow_credentials=True,                     # allow cookies (session + refresh token)
+    allow_methods=["GET", "POST"],              # the only methods our API uses
+    allow_headers=["Content-Type", "Authorization", config.CSRF_HEADER_NAME],
+)
+print(f"[SECURITY 5.1] CORS enabled -> only {config.FRONTEND_URL} may call this API from a browser")
+
+# Step 5.2 — show the active cookie settings
+print(f"[SECURITY 5.2] cookies -> HttpOnly=True  Secure={config.COOKIE_SECURE}  SameSite={config.COOKIE_SAMESITE}")
+if not config.COOKIE_SECURE:
+    print("[SECURITY 5.2] WARNING: Secure=False -> OK for localhost (http), MUST be true in production (https)")
+
+app.include_router(auth_router)  # all /auth routes are in routes/auth.py
 
 # Global error handlers for validation errors, HTTP exceptions, and unexpected errors
 app.add_exception_handler(RequestValidationError, handle_validation_error)
 app.add_exception_handler(StarletteHTTPException, handle_http_error)
 app.add_exception_handler(Exception, handle_unexpected_error)
 
+
 # GET /  -> health check
 @app.get("/")
 def health_check():
     return success_response(message="Server is running")
+
 
 # GET /db-check  -> confirm MongoDB is reachable right now
 @app.get("/db-check")
@@ -59,24 +85,4 @@ async def check_database_connection():
     return success_response(
         message="Database connected successfully",
         data={"database_name": database.name},
-    )
-
-# GET /test-pkce  -> temporary, to see the Google OAuth helper values (delete in 3.3)
-@app.get("/test-pkce")
-def test_pkce_helpers():
-    code_verifier = generate_code_verifier()
-
-    # Official example from the PKCE spec (RFC 7636) -> proves our function is correct
-    rfc_verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-    rfc_expected_challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
-
-    return success_response(
-        message="PKCE helper test",
-        data={
-            "state": generate_state(),
-            "nonce": generate_nonce(),
-            "code_verifier": code_verifier,
-            "code_challenge": create_code_challenge(code_verifier),
-            "rfc_example_matches": create_code_challenge(rfc_verifier) == rfc_expected_challenge,
-        },
     )

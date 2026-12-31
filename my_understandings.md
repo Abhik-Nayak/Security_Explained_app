@@ -212,6 +212,92 @@ LOGOUT
 
 ---
 
+## 4. Production Security (Phase 5)
+
+### What each protection stops (log labels = `[SECURITY 5.x]`)
+| Step | Protection | Stops | Where |
+|---|---|---|---|
+| 5.1 | **CORS** – only `FRONTEND_URL` may read API responses in a browser | evil.com's JavaScript reading our data | `main.py` (`CORSMiddleware`) |
+| 5.2 | **Cookie flags** – HttpOnly, Secure, SameSite (configurable + startup checks) | XSS reading cookies, sniffing on http, cross-site sending | `config.py`, `cookies.py` |
+| 5.3 | **CSRF double-submit** – cookie `csrf_token` must equal header `X-CSRF-Token` | another site making the browser POST with our cookies → **403** | `dependencies.verify_csrf_token`, `authService.sendRequest` |
+| 5.4 | **Rate limiting** – login/register 5/min, refresh 30/min per IP | password guessing, spam sign-ups → **429** + `Retry-After` | `core/rate_limit.py` |
+| 5.5 | **Logout from all devices** – revoke every session + refresh token | stolen session / lost phone stays logged in | `POST /auth/logout-all` |
+| 5.6 | **Expiry & cleanup** – `tokens_revoked_at` check, startup cleanup, proactive refresh | old JWTs working after "logout all"; expired data left in DB | `dependencies.py`, `mongodb.cleanup_expired_auth_data`, `authService` |
+
+### How CSRF double-submit works
+```text
+Login → Set-Cookie: csrf_token=abc   (NOT HttpOnly: our React CAN read it)
+React POST /auth/refresh
+   Cookie: csrf_token=abc            ← browser adds automatically
+   X-CSRF-Token: abc                 ← React copies it from document.cookie
+Backend: cookie == header ? → OK : 403
+
+evil.com auto-submits a form to /auth/refresh:
+   Cookie: csrf_token=abc            ← browser still adds it
+   X-CSRF-Token: (missing)           ← evil.com can't READ our cookies → can't copy
+   → 403
+```
+Only cookie-based POST routes need it (`/refresh`, `/logout`, `/logout-all`).
+Routes using `Authorization: Bearer` don't – another site can't add that header.
+
+### How "Logout from all devices" works (Step 5.5)
+
+**Frontend (the click)**
+- Button click → [Dashboard.tsx](frontend/src/pages/Dashboard.tsx) → `handleLogoutAllClick`
+- Calls `logoutAll()` in [AuthContext.tsx](frontend/src/context/AuthContext.tsx)
+- Calls `logoutFromAllDevices()` in [authService.ts](frontend/src/services/authService.ts) → `POST /auth/logout-all` (cookies + `X-CSRF-Token` header)
+
+**Backend** – `logout_from_all_devices` in [auth.py](backend/app/routes/auth.py)
+- **Checks first:** CSRF token must match (else 403) + session cookie must be valid (else 401)
+- **Step 1, sessions:** [revoke_all_sessions_for_user](backend/app/services/session_service.py) → **every** session of this user marked revoked
+- **Step 1, refresh tokens:** [revoke_all_refresh_tokens_for_user](backend/app/services/token_service.py) → no device can get a new access token
+- **Step 2, JWTs:** a JWT can't be deleted → [mark_all_tokens_revoked](backend/app/services/user_service.py) saves `tokens_revoked_at = now` on the user
+- **Step 3, this browser:** clear session + refresh + CSRF cookies → 200 with counts
+
+**What happens on the other devices**
+- Session cookie → `/auth/me` finds the session revoked → **401** → back to /login
+- Refresh token → revoked → **401**
+- Old access token → [dependencies.py](backend/app/core/dependencies.py) sees `iat < tokens_revoked_at` → **401**
+
+```text
+Click "Logout from all devices"
+   → POST /auth/logout-all  (CSRF ✔, session ✔)
+   → DB: all sessions revoked + all refresh tokens revoked + tokens_revoked_at = now
+   → this browser: cookies cleared
+   → other devices: next request → 401 → /login
+```
+
+**In one line:** the backend kills every session, refresh token and old JWT of the user in the DB, so every device's next request fails.
+
+### README §10 checklist – status
+| Best practice | Status |
+|---|---|
+| Hash passwords (bcrypt) | ✅ Step 1.2 |
+| Never store plain-text passwords | ✅ |
+| HTTPS in production | ⚠️ deploy: `COOKIE_SECURE=true` behind HTTPS |
+| Validate OAuth `state` | ✅ Step 3.4 |
+| Validate OIDC `nonce` | ✅ Step 3.6 |
+| PKCE with Authorization Code Flow | ✅ Steps 3.2–3.5 |
+| Verify Google ID token signature + claims | ✅ Step 3.6 |
+| Restrict redirect URIs | ✅ Google Console (exact URI) |
+| HTTP-only + Secure cookies | ✅ Step 2.2 / 5.2 |
+| SameSite cookie settings | ✅ Step 5.2 |
+| CSRF protection for cookie requests | ✅ Step 5.3 |
+| Session expiration + revocation | ✅ Steps 2.5, 2.6, 5.5 |
+| Rate-limit login | ✅ Step 5.4 |
+| Never expose client secret in React | ✅ only in backend `.env` |
+| Never trust unverified JWT payloads | ✅ `/auth/jwt/decode` is labelled "NOT verified" |
+| Don't use ID token as API access token | ✅ Google token only proves identity, our own session/JWT is used |
+
+### Before going to production (not done in this learning project)
+- `COOKIE_SECURE=true`, real `FRONTEND_URL`, HTTPS everywhere.
+- Rate limiter in **Redis** (in-memory works only for one server process); behind a proxy, read the real client IP from `X-Forwarded-For` safely.
+- Replace `print()` with Python `logging` (levels, no secrets in logs).
+- Secrets (`JWT_SECRET`, `SESSION_SECRET`, `GOOGLE_CLIENT_SECRET`) in a secrets manager, rotate them periodically.
+- Remove or protect learning tools (`/auth/jwt/decode`).
+
+---
+
 ## Video links
 youtube link for explain gAuth, oauth
 https://www.youtube.com/shorts/DfnwEoTG1Vg

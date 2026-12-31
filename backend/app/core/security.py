@@ -54,3 +54,9 @@ def create_code_challenge(code_verifier: str) -> str:
     """PKCE challenge = BASE64URL( SHA256(code_verifier) ) without '=' padding."""
     sha256_bytes = hashlib.sha256(code_verifier.encode("ascii")).digest()
     return base64.urlsafe_b64encode(sha256_bytes).decode("ascii").rstrip("=")
+
+
+# ---------- Step 5.3: CSRF token ----------
+def generate_csrf_token() -> str:
+    """Random value for the CSRF double-submit check (cookie value == header value)."""
+    return secrets.token_urlsafe(32)

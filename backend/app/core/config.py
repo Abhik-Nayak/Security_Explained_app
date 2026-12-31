@@ -28,6 +28,17 @@ SESSION_EXPIRE_MINUTES = int(os.getenv("SESSION_EXPIRE_MINUTES", "60"))
 # Cookie
 SESSION_COOKIE_NAME = "my_cookie"
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"  # true only with HTTPS
+COOKIE_SAMESITE = os.getenv("COOKIE_SAMESITE", "lax").lower()          # Step 5.2
+
+# Step 5.2: stop the app at startup if the cookie settings are unsafe or wrong
+if COOKIE_SAMESITE not in ("lax", "strict", "none"):
+    raise RuntimeError("COOKIE_SAMESITE must be 'lax', 'strict' or 'none'")
+if COOKIE_SAMESITE == "none" and not COOKIE_SECURE:
+    raise RuntimeError("COOKIE_SAMESITE=none requires COOKIE_SECURE=true (browsers reject it otherwise)")
+
+# Step 5.3: CSRF double-submit cookie (readable by JavaScript on purpose)
+CSRF_COOKIE_NAME = "csrf_token"
+CSRF_HEADER_NAME = "X-CSRF-Token"
 
 # Google login flow (temporary data between /auth/google and the callback)
 GOOGLE_STATE_COOKIE_NAME = "google_oauth_state"

@@ -10,13 +10,19 @@ import {
 
 // Protected page: shows the logged-in user (from /auth/me), a JWT test panel and a logout button
 function Dashboard() {
-  const { user, logout } = useAuth();
+  const { user, logout, logoutAll } = useAuth();
   const navigate = useNavigate();
   const [jwtResult, setJwtResult] = useState("Click a button to test the JWT flow");
 
   async function handleLogoutClick() {
     await logout();
     navigate("/login");
+  }
+
+  // Step 5.5: end the login on every device (phone, laptop, other browsers)
+  async function handleLogoutAllClick() {
+    const message = await logoutAll();
+    navigate("/login", { state: { message } });
   }
 
   // ---------- Phase 4: JWT test panel ----------
@@ -68,9 +74,14 @@ function Dashboard() {
       </div>
       <pre className="jwt-result">{jwtResult}</pre>
 
-      <button className="logout-button" onClick={handleLogoutClick}>
-        Logout
-      </button>
+      <div className="logout-buttons">
+        <button className="logout-button" onClick={handleLogoutClick}>
+          Logout
+        </button>
+        <button className="logout-all-button" onClick={handleLogoutAllClick}>
+          Logout from all devices
+        </button>
+      </div>
     </div>
   );
 }

@@ -55,13 +55,13 @@ Rules we follow:
 - [x] 4.6 Compare session auth vs JWT auth (notes in `my_understandings.md` section 3)
 
 ## Phase 5 – Production Security
-- [ ] 5.1 CORS – allow only `FRONTEND_URL` with credentials
-- [ ] 5.2 Cookie flags – `Secure`, `SameSite`, `HttpOnly`, `max_age`
-- [ ] 5.3 CSRF protection (double-submit token) for cookie-auth POST routes (403)
-- [ ] 5.4 Rate limiting on `/auth/login` and `/auth/register` (429)
-- [ ] 5.5 Session revocation – "logout from all devices"
-- [ ] 5.6 Token expiration checks + cleanup
-- [ ] 5.7 Final security checklist review (README section 10)
+- [x] 5.1 CORS – allow only `FRONTEND_URL` with credentials
+- [x] 5.2 Cookie flags – `Secure`, `SameSite`, `HttpOnly`, `max_age`
+- [x] 5.3 CSRF protection (double-submit token) for cookie-auth POST routes (403)
+- [x] 5.4 Rate limiting on `/auth/login` and `/auth/register` (429)
+- [x] 5.5 Session revocation – "logout from all devices"
+- [x] 5.6 Token expiration checks + cleanup
+- [x] 5.7 Final security checklist review (README section 10)
 
 ---
 

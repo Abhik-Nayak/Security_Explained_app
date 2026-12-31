@@ -27,6 +27,25 @@ export type JwtMeData = {
   token: { sub: string; type: string; issued_at: number; expires_at: number };
 };
 
+// ---------- Step 5.3: CSRF double-submit token ----------
+
+// Read one cookie by name (only works for NON-HttpOnly cookies like "csrf_token")
+function readCookie(name: string): string | null {
+  const cookie = document.cookie.split("; ").find((row) => row.startsWith(`${name}=`));
+  return cookie ? decodeURIComponent(cookie.split("=")[1]) : null;
+}
+
+// Get the CSRF token from its cookie; ask the backend for one if it doesn't exist yet
+async function getCsrfToken(): Promise<string | null> {
+  let csrfToken = readCookie("csrf_token");
+  if (!csrfToken) {
+    console.log("[SECURITY 5.3] no CSRF cookie yet -> GET /auth/csrf");
+    await fetch("/auth/csrf", { credentials: "include" });
+    csrfToken = readCookie("csrf_token");
+  }
+  return csrfToken;
+}
+
 // ---------- One helper for every request ----------
 
 async function sendRequest<T>(
@@ -38,6 +57,14 @@ async function sendRequest<T>(
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (accessToken) {
     headers["Authorization"] = `Bearer ${accessToken}`;
+  }
+
+  // Step 5.3: every POST carries the CSRF token in a header (copied from the cookie)
+  if (method !== "GET") {
+    const csrfToken = await getCsrfToken();
+    if (csrfToken) {
+      headers["X-CSRF-Token"] = csrfToken;
+    }
   }
 
   const response = await fetch(url, {
@@ -67,6 +94,12 @@ export function getCurrentUser() {
   return sendRequest<User>("/auth/me", "GET");
 }
 
+// Step 5.5: end the login on every device
+export function logoutFromAllDevices() {
+  console.log("[SECURITY 5.5] POST /auth/logout-all");
+  return sendRequest<{ sessions_revoked: number; refresh_tokens_revoked: number }>("/auth/logout-all", "POST");
+}
+
 // ---------- Phase 4: JWT access token (kept ONLY in JS memory) ----------
 
 // NOT in localStorage / sessionStorage -> an XSS script can't read it from storage,
@@ -81,8 +114,26 @@ export function getAccessTokenFromMemory() {
   return accessTokenInMemory;
 }
 
+// Step 5.6: refresh the access token BEFORE it expires (at 80% of its life)
+let proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleProactiveRefresh(expiresInSeconds: number) {
+  if (proactiveRefreshTimer) {
+    clearTimeout(proactiveRefreshTimer);
+  }
+  const refreshInSeconds = Math.max(Math.floor(expiresInSeconds * 0.8), 5);
+  console.log(`[SECURITY 5.6] access token will be refreshed automatically in ${refreshInSeconds} s (before it expires)`);
+  proactiveRefreshTimer = setTimeout(() => {
+    refreshAccessToken();
+  }, refreshInSeconds * 1000);
+}
+
 export function clearAccessToken() {
   accessTokenInMemory = null;
+  if (proactiveRefreshTimer) {
+    clearTimeout(proactiveRefreshTimer);
+    proactiveRefreshTimer = null;
+  }
   console.log("[JWT 6] access token removed from memory");
 }
 
@@ -98,6 +149,7 @@ export function refreshAccessToken() {
       if (response.success && response.data) {
         accessTokenInMemory = response.data.access_token;
         console.log(`[JWT 5] new access token saved in memory (expires in ${response.data.expires_in} s)`);
+        scheduleProactiveRefresh(response.data.expires_in); // Step 5.6
       } else {
         accessTokenInMemory = null;
         console.log(`[JWT 5] refresh failed: ${response.status_code} ${response.message}`);

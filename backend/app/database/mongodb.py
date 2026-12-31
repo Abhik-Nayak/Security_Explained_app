@@ -70,3 +70,22 @@ async def create_database_indexes():
     await refresh_tokens.create_index("user_id")
 
     print("MongoDB indexes are ready")
+
+async def cleanup_expired_auth_data():
+    """Step 5.6: delete expired sessions / refresh tokens / Google login requests at startup.
+
+    The TTL indexes already do this in the background (about every 60 s);
+    this just makes sure nothing old is left when the server starts.
+    """
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc)
+    expired = {"expires_at": {"$lt": now}}
+
+    sessions_result = await get_sessions_collection().delete_many(expired)
+    refresh_result = await get_refresh_tokens_collection().delete_many(expired)
+    google_result = await get_google_login_requests_collection().delete_many(expired)
+
+    print(f"[SECURITY 5.6] cleanup: deleted {sessions_result.deleted_count} expired session(s), "
+          f"{refresh_result.deleted_count} expired refresh token(s), "
+          f"{google_result.deleted_count} expired Google login request(s)")

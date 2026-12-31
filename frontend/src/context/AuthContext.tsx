@@ -1,6 +1,12 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { clearAccessToken, getCurrentUser, logoutUser, refreshAccessToken } from "../services/authService";
+import {
+  clearAccessToken,
+  getCurrentUser,
+  logoutFromAllDevices,
+  logoutUser,
+  refreshAccessToken,
+} from "../services/authService";
 import type { User } from "../services/authService";
 
 // What every component can read from the auth context
@@ -9,6 +15,7 @@ type AuthContextValue = {
   isCheckingSession: boolean;             // true while asking /auth/me on page load
   saveLoggedInUser: (user: User) => void; // call after a successful login
   logout: () => Promise<void>;            // call to log out
+  logoutAll: () => Promise<string>;       // Step 5.5: log out on every device, returns the message
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -44,8 +51,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }
 
+  async function logoutAll() {
+    const response = await logoutFromAllDevices(); // backend revokes ALL sessions + refresh tokens
+    clearAccessToken();
+    setUser(null);
+    return response.success && response.data
+      ? `${response.message} (${response.data.sessions_revoked} sessions, ${response.data.refresh_tokens_revoked} refresh tokens revoked)`
+      : response.message;
+  }
+
   return (
-    <AuthContext.Provider value={{ user, isCheckingSession, saveLoggedInUser, logout }}>
+    <AuthContext.Provider value={{ user, isCheckingSession, saveLoggedInUser, logout, logoutAll }}>
       {children}
     </AuthContext.Provider>
   );

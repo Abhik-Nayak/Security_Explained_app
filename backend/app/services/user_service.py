@@ -93,5 +93,12 @@ async def find_or_create_google_user(claims: dict):
     return user, "created"
 
 
-
-
+# Step 5.6 — make every access token issued before NOW invalid (used by "logout from all devices")
+async def mark_all_tokens_revoked(user_id):
+    """Save 'tokens_revoked_at = now' on the user. JWTs with iat before this time are rejected."""
+    users = get_users_collection()
+    await users.update_one(
+        {"_id": user_id},
+        {"$set": {"tokens_revoked_at": datetime.now(timezone.utc)}},
+    )
+    print(f"[SECURITY 5.6] user {user_id}: all access tokens issued before now are revoked")
