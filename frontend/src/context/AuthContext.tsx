@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { getCurrentUser, logoutUser } from "../services/authService";
+import { clearAccessToken, getCurrentUser, logoutUser, refreshAccessToken } from "../services/authService";
 import type { User } from "../services/authService";
 
 // What every component can read from the auth context
@@ -24,16 +24,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await getCurrentUser();
       setUser(response.success && response.data ? response.data : null); // 200 -> user, 401 -> null
       setIsCheckingSession(false);
+
+      // Phase 4: logged in -> get a JWT access token (it was lost on page refresh, it lives in memory)
+      if (response.success) {
+        await refreshAccessToken();
+      }
     }
     checkCurrentSession();
   }, []);
 
   function saveLoggedInUser(loggedInUser: User) {
     setUser(loggedInUser);
+    refreshAccessToken(); // Phase 4: login set the refresh cookie -> get the first access token
   }
 
   async function logout() {
-    await logoutUser(); // backend revokes session + deletes cookie
+    await logoutUser(); // backend revokes session + refresh token, deletes both cookies
+    clearAccessToken(); // Phase 4: forget the access token in memory
     setUser(null);
   }
 

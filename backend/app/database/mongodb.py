@@ -20,6 +20,10 @@ def get_google_login_requests_collection():
     """Return 'google_login_requests' (temporary nonce + code_verifier per login attempt)."""
     return database["google_login_requests"]
 
+def get_refresh_tokens_collection():
+    """Return 'refresh_tokens' (hashed refresh tokens, used in Phase 4 JWT)."""
+    return database["refresh_tokens"]
+
 async def ping_database() -> bool:
     """Send a 'ping' to MongoDB. Returns True if it answers."""
     try:
@@ -58,5 +62,11 @@ async def create_database_indexes():
     google_requests = get_google_login_requests_collection()
     await google_requests.create_index("state", unique=True)
     await google_requests.create_index("expires_at", expireAfterSeconds=0)
+
+    # refresh_tokens: lookup by hash + auto-delete expired + find all tokens of one user
+    refresh_tokens = get_refresh_tokens_collection()
+    await refresh_tokens.create_index("token_hash", unique=True)
+    await refresh_tokens.create_index("expires_at", expireAfterSeconds=0)
+    await refresh_tokens.create_index("user_id")
 
     print("MongoDB indexes are ready")

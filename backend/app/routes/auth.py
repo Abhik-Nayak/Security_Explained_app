@@ -15,11 +15,25 @@ from app.core.security import (
     generate_state, generate_nonce, generate_code_verifier, create_code_challenge,
 )
 from app.models.user import RegisterUserRequest, LoginUserRequest
+from app.models.token import InspectTokenRequest
 from app.services.session_service import create_session, revoke_session
-from app.core.cookies import set_session_cookie, clear_session_cookie, set_google_state_cookie, clear_google_state_cookie
-from app.core.dependencies import get_current_user
+from app.services.token_service import (
+    inspect_jwt_without_verifying,
+    create_access_token,
+    create_refresh_token,
+    rotate_refresh_token,
+    revoke_refresh_token,
+)
+from app.services.user_service import find_user_by_id
+from app.core.cookies import (
+    set_session_cookie, clear_session_cookie,
+    set_google_state_cookie, clear_google_state_cookie,
+    set_refresh_cookie, clear_refresh_cookie,
+)
+from app.core.dependencies import get_current_user, get_current_user_from_access_token
+from app.core.log_helpers import short
 
-from app.core.config import SESSION_COOKIE_NAME, GOOGLE_STATE_COOKIE_NAME, FRONTEND_URL
+from app.core.config import SESSION_COOKIE_NAME, GOOGLE_STATE_COOKIE_NAME, FRONTEND_URL, REFRESH_COOKIE_NAME
 
 from fastapi.responses import RedirectResponse
 
@@ -31,12 +45,6 @@ from app.services.google_auth import (
 # All routes in this file start with /auth and are grouped under "Auth" in /docs
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
-
-def short(value: str | None) -> str:
-    """LOG HELPER: show only the first 12 characters of a secret value."""
-    if not value:
-        return str(value)
-    return value[:12] + "..."
 
 def redirect_to_frontend_login(error_message: str):
     """Send the browser back to the React login page with an error message in the URL."""
@@ -111,12 +119,17 @@ async def login_user(login_data: LoginUserRequest):
     session_id = await create_session(user["_id"])
 
 
-    # 6. Build the response and attach the session cookie to it
+    # 6. Phase 4: also create a refresh token (React uses it to get JWT access tokens)
+    print(f"\n[JWT 3] password login OK for {user['email']} -> issuing refresh token")
+    refresh_token = await create_refresh_token(user["_id"])
+
+    # 7. Build the response and attach the session cookie + refresh cookie
     response = success_response(
         message="Login successful",
         data=to_public_user(user),
     )
     set_session_cookie(response, session_id)
+    set_refresh_cookie(response, refresh_token)
     return response
 
 # GET /auth/me  -> who is logged in right now?
@@ -137,9 +150,15 @@ async def logout_user(request: Request):
     if session_id:
         await revoke_session(session_id)
 
-    # 3. Tell the browser to delete the cookie
+    # 3. Phase 4: revoke the refresh token too (no new access tokens after logout)
+    refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
+    if refresh_token:
+        await revoke_refresh_token(refresh_token)
+
+    # 4. Tell the browser to delete both cookies
     response = success_response(message="Logged out successfully")
     clear_session_cookie(response)
+    clear_refresh_cookie(response)
     return response
 
 # GET /auth/google  -> start Google Sign-In
@@ -214,6 +233,14 @@ async def handle_google_callback(
         return redirect_to_frontend_login("Could not complete Google login, please try again")
     print(f"[B5] Google returned tokens: keys={list(tokens.keys())}")
 
+    # Phase 4.1: look INSIDE Google's ID token (a JWT) before verifying it
+    google_jwt = inspect_jwt_without_verifying(tokens["id_token"])
+    print("[JWT 1] Google ID token = HEADER.PAYLOAD.SIGNATURE (decoded, NOT verified yet):")
+    print(f"[JWT 1]   header : alg={google_jwt['header'].get('alg')}  kid={short(google_jwt['header'].get('kid'))}  typ={google_jwt['header'].get('typ')}")
+    print(f"[JWT 1]   payload: iss={google_jwt['payload'].get('iss')}  sub={google_jwt['payload'].get('sub')}  "
+          f"email={google_jwt['payload'].get('email')}  exp={google_jwt['payload'].get('exp')}")
+    print(f"[JWT 1]   signature: {google_jwt['signature_preview']}  (checked in B6 with Google's PUBLIC key)")
+
     # 6. Verify the ID token before trusting anything inside it
     try:
         claims = verify_google_id_token(tokens["id_token"], google_login_request["nonce"])
@@ -235,10 +262,101 @@ async def handle_google_callback(
     session_id = await create_session(user["_id"])
     print(f"[B8] created our own session in MongoDB: session_id={short(session_id)}")
 
-    # 10. Set the session cookie and send the user to the dashboard
+    # Phase 4: also create a refresh token (React uses it to get JWT access tokens)
+    refresh_token = await create_refresh_token(user["_id"])
+
+    # 10. Set the session cookie + refresh cookie and send the user to the dashboard
     response = RedirectResponse(url=f"{FRONTEND_URL}/dashboard", status_code=302)
     set_session_cookie(response, session_id)
+    set_refresh_cookie(response, refresh_token)
     clear_google_state_cookie(response)
     print(f"[B9] set 'session_id' cookie + cleared state cookie -> 302 redirect to {FRONTEND_URL}/dashboard")
     print("=====================================================================\n")
     return response
+
+
+# =====================================================================
+# PHASE 4 — JWT routes
+# =====================================================================
+
+# POST /auth/refresh  -> exchange the refresh cookie for a NEW access token (and a NEW refresh token)
+@router.post("/refresh")
+async def refresh_access_token(request: Request):
+    print("\n========== [JWT 5] POST /auth/refresh ==========")
+
+    # 1. The refresh token comes from the HttpOnly cookie (React can't read it, the browser sends it)
+    refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
+    print(f"[JWT 5] refresh cookie received: {short(refresh_token)}")
+    if not refresh_token:
+        print("[JWT 5] FAILED -> no refresh cookie -> 401")
+        return error_response(message="Unauthorized: no refresh token, please log in", status_code=401)
+
+    # 2. Use it ONCE: old token is marked used, a new one is created (rotation)
+    try:
+        user_id, new_refresh_token = await rotate_refresh_token(refresh_token)
+    except ValueError as error:
+        print(f"[JWT 5] FAILED -> {error} -> 401 + delete refresh cookie")
+        response = error_response(message=f"Unauthorized: {error}", status_code=401)
+        clear_refresh_cookie(response)
+        return response
+
+    # 3. Load the user and block disabled accounts
+    user = await find_user_by_id(user_id)
+    if not user or not user.get("is_active", True):
+        print("[JWT 5] FAILED -> user missing or disabled -> 403")
+        response = error_response(message="Forbidden: your account is disabled", status_code=403)
+        clear_refresh_cookie(response)
+        return response
+
+    # 4. Create a fresh short-lived access token (JWT)
+    access_token, expires_in = create_access_token(user)
+
+    # 5. Access token -> response BODY (React keeps it in memory); refresh token -> new HttpOnly cookie
+    response = success_response(
+        message="Access token refreshed successfully",
+        data={
+            "access_token": access_token,
+            "token_type": "Bearer",
+            "expires_in": expires_in,
+        },
+    )
+    set_refresh_cookie(response, new_refresh_token)
+    print("[JWT 5] sent new access token (body) + new refresh token (cookie) -> 200")
+    print("================================================\n")
+    return response
+
+
+# GET /auth/jwt/me  -> protected by the JWT access token (Authorization: Bearer ...)
+@router.get("/jwt/me")
+async def get_user_from_access_token(jwt_auth: dict = Depends(get_current_user_from_access_token)):
+    user = jwt_auth["user"]
+    claims = jwt_auth["claims"]
+    print(f"[JWT 4] /auth/jwt/me -> 200 for {user['email']}")
+    return success_response(
+        message="Authenticated with JWT access token",
+        data={
+            "user": to_public_user(user),
+            "token": {
+                "sub": claims["sub"],
+                "type": claims["type"],
+                "issued_at": claims["iat"],          # seconds since 1970 (Unix time)
+                "expires_at": claims["exp"],
+            },
+        },
+    )
+
+
+# POST /auth/jwt/decode  -> LEARNING TOOL: show what is inside any JWT (signature NOT checked)
+@router.post("/jwt/decode")
+async def decode_any_jwt(token_data: InspectTokenRequest):
+    try:
+        decoded = inspect_jwt_without_verifying(token_data.token)
+    except ValueError as error:
+        print(f"[JWT 1] decode FAILED -> {error} -> 400")
+        return error_response(message=f"Bad Request: not a valid JWT ({error})", status_code=400)
+
+    print(f"[JWT 1] decoded a JWT: header={decoded['header']}  payload keys={list(decoded['payload'].keys())}")
+    return success_response(
+        message="JWT decoded (WARNING: signature NOT verified - anyone can read a JWT, only the signature proves it is real)",
+        data=decoded,
+    )

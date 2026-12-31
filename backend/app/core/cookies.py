@@ -6,6 +6,8 @@ from app.core.config import (
     COOKIE_SECURE,
     GOOGLE_STATE_COOKIE_NAME,
     GOOGLE_LOGIN_EXPIRE_MINUTES,
+    REFRESH_COOKIE_NAME,
+    REFRESH_TOKEN_EXPIRE_DAYS,
 )
 
 
@@ -54,3 +56,27 @@ def clear_google_state_cookie(response: Response):
         path="/auth/google",
     )
 
+
+
+def set_refresh_cookie(response: Response, refresh_token: str):
+    """Store the refresh token in an HttpOnly cookie (JavaScript can never read it)."""
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,  # days -> seconds
+        path="/auth",  # sent only to /auth/... (refresh + logout need it)
+    )
+
+
+def clear_refresh_cookie(response: Response):
+    """Delete the refresh token cookie (logout / invalid refresh token)."""
+    response.delete_cookie(
+        key=REFRESH_COOKIE_NAME,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        path="/auth",
+    )

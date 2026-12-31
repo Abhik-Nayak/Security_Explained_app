@@ -47,12 +47,12 @@ Rules we follow:
 - [x] 3.10 Recap: full Phase 3 cycle (Google login round trip) in `my_understandings.md`
 
 ## Phase 4 – JWT (ID tokens, access tokens, refresh tokens, signatures)
-- [ ] 4.1 Decode a Google ID token manually – see header, payload, signature
-- [ ] 4.2 `services/token_service.py`: `create_access_token`, `verify_access_token`
-- [ ] 4.3 `create_refresh_token` + store refresh token hash in DB
-- [ ] 4.4 Dependency to protect routes with access token (401 expired / invalid)
-- [ ] 4.5 `POST /auth/refresh` – rotate refresh token, issue new access token
-- [ ] 4.6 Compare session auth vs JWT auth (notes in README)
+- [x] 4.1 Decode a Google ID token manually – see header, payload, signature
+- [x] 4.2 `services/token_service.py`: `create_access_token`, `verify_access_token`
+- [x] 4.3 `create_refresh_token` (random, HttpOnly cookie) + store refresh token hash in DB
+- [x] 4.4 Dependency to protect routes with access token (401 expired / invalid)
+- [x] 4.5 `POST /auth/refresh` – rotate refresh token, issue new access token
+- [x] 4.6 Compare session auth vs JWT auth (notes in `my_understandings.md` section 3)
 
 ## Phase 5 – Production Security
 - [ ] 5.1 CORS – allow only `FRONTEND_URL` with credentials

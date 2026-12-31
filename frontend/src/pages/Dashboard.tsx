@@ -1,21 +1,55 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import {
+  decodeToken,
+  getAccessTokenFromMemory,
+  getMeWithAccessToken,
+  refreshAccessToken,
+} from "../services/authService";
 
-// Protected page: shows the logged-in user (from /auth/me) and a logout button
+// Protected page: shows the logged-in user (from /auth/me), a JWT test panel and a logout button
 function Dashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [jwtResult, setJwtResult] = useState("Click a button to test the JWT flow");
 
   async function handleLogoutClick() {
     await logout();
     navigate("/login");
   }
 
+  // ---------- Phase 4: JWT test panel ----------
+
+  async function handleCallJwtApiClick() {
+    const response = await getMeWithAccessToken();
+    setJwtResult(JSON.stringify(response, null, 2));
+  }
+
+  async function handleRefreshClick() {
+    const response = await refreshAccessToken();
+    // never show the full token on screen -> preview only (copy, so the real token in memory is untouched)
+    const safeResponse = response.success && response.data
+      ? { ...response, data: { ...response.data, access_token: response.data.access_token.slice(0, 25) + "..." } }
+      : response;
+    setJwtResult(JSON.stringify(safeResponse, null, 2));
+  }
+
+  async function handleDecodeClick() {
+    const accessToken = getAccessTokenFromMemory();
+    if (!accessToken) {
+      setJwtResult("No access token in memory yet - click 'Refresh access token' first");
+      return;
+    }
+    const response = await decodeToken(accessToken);
+    setJwtResult(JSON.stringify(response, null, 2));
+  }
+
   // ProtectedRoute guarantees user exists here; this is just for TypeScript
   if (!user) return null;
 
   return (
-    <div className="auth-card">
+    <div className="auth-card dashboard-card">
       <h1>Welcome, {user.name} 👋</h1>
 
       <table className="user-table">
@@ -25,6 +59,14 @@ function Dashboard() {
           <tr><th>Joined</th><td>{new Date(user.created_at).toLocaleString()}</td></tr>
         </tbody>
       </table>
+
+      <h2 className="panel-title">JWT test panel (Phase 4)</h2>
+      <div className="jwt-buttons">
+        <button onClick={handleCallJwtApiClick}>Call JWT API</button>
+        <button onClick={handleRefreshClick}>Refresh access token</button>
+        <button onClick={handleDecodeClick}>Decode my access token</button>
+      </div>
+      <pre className="jwt-result">{jwtResult}</pre>
 
       <button className="logout-button" onClick={handleLogoutClick}>
         Logout

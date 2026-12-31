@@ -35,3 +35,10 @@ GOOGLE_LOGIN_EXPIRE_MINUTES = 10  # user must finish Google login within 10 min
 GOOGLE_CLIENT_ID = get_required_env("GOOGLE_CLIENT_ID")
 GOOGLE_REDIRECT_URI = get_required_env("GOOGLE_REDIRECT_URI")
 GOOGLE_CLIENT_SECRET = get_required_env("GOOGLE_CLIENT_SECRET")
+
+# JWT (Phase 4)
+JWT_SECRET = get_required_env("JWT_SECRET")          # signs OUR access tokens (HS256)
+JWT_ALGORITHM = "HS256"                              # HMAC + SHA-256 (one shared secret)
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "15"))
+REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
+REFRESH_COOKIE_NAME = "refresh_token"

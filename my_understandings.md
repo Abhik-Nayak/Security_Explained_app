@@ -155,6 +155,63 @@ AuthContext → GET /auth/me  (Cookie: session_id=...) → get_current_user → 
 
 ---
 
+## 3. JWT – Access Token + Refresh Token (Phase 4)
+
+### Session vs JWT
+| | Session (Phase 2) | JWT access token (Phase 4) |
+|---|---|---|
+| Browser holds | random `session_id` (meaningless alone) | signed token **containing** `sub`, `email`, `exp`… |
+| Server checks | **MongoDB lookup** every request | **signature check** only (no DB for the token) |
+| Logout / ban | instant (`revoked: true`) | can't cancel → keep it **short-lived** (15 min) |
+| Best for | one web app + one backend | mobile apps, microservices, many APIs |
+
+**Hybrid (what we built):** short-lived **access token (JWT)** + long-lived, revocable **refresh token** (in DB).
+
+### Where each token lives
+| Token | Where | Why |
+|---|---|---|
+| Access token (JWT) | **JS memory** (`accessTokenInMemory` in `authService.ts`) | not in localStorage → XSS can't read it from storage; lost on refresh → get a new one |
+| Refresh token | **HttpOnly cookie** `refresh_token` (path `/auth`) | JavaScript can never read it; browser sends it to `/auth/refresh` |
+| Refresh token in DB | only its **HMAC hash** (`refresh_tokens`) | DB leak ≠ usable tokens |
+
+### The JWT flow (log labels = `[JWT n]`)
+```text
+[JWT 1] Inspect: Google ID token = HEADER.PAYLOAD.SIGNATURE (Base64URL → JSON). Anyone can READ a JWT;
+        only the SIGNATURE proves it is real.          (services/token_service.py: inspect_jwt_without_verifying)
+
+LOGIN (password or Google)
+[JWT 3] create_refresh_token → random 48 bytes → HASH saved in MongoDB → Set-Cookie: refresh_token (HttpOnly)
+        (session cookie is still created too → /auth/me keeps working)
+
+REACT GETS AN ACCESS TOKEN                              (AuthContext → authService.refreshAccessToken)
+POST /auth/refresh   (browser sends refresh cookie)
+[JWT 5] rotate_refresh_token: old token → revoked ("rotated"), new refresh token created
+[JWT 2] create_access_token → jwt.encode({sub, email, name, type:"access", iat, exp, jti}, JWT_SECRET, HS256)
+        → { access_token } in BODY (React keeps it in memory) + NEW refresh cookie
+
+CALLING A JWT-PROTECTED API                              (authService.getMeWithAccessToken)
+GET /auth/jwt/me    Authorization: Bearer eyJ...
+[JWT 4] get_current_user_from_access_token: verify signature + exp + type → load user → 200
+        401 "expired" → React calls /auth/refresh once → retries with the new token
+
+THEFT DETECTION
+[JWT 5] an already-rotated refresh token is sent again → ALERT → revoke ALL refresh tokens of that user → 401
+
+LOGOUT
+[JWT 6] refresh token revoked in DB + cookie deleted + access token removed from memory
+```
+
+### HS256 (ours) vs RS256 (Google)
+| | Our access token | Google ID token |
+|---|---|---|
+| Algorithm | **HS256** – one shared secret (`JWT_SECRET`) signs AND verifies | **RS256** – Google signs with a **private** key, we verify with its **public** key |
+| Who can verify | only our backend | anyone (public keys at `/oauth2/v3/certs`) |
+
+### One line
+**Access token = short-lived signed JWT in memory, checked by signature (fast, no DB). Refresh token = long-lived random value in an HttpOnly cookie, hashed in DB, rotated on every use (revocable). Together: JWT speed + session-like control.**
+
+---
+
 ## Video links
 youtube link for explain gAuth, oauth
 https://www.youtube.com/shorts/DfnwEoTG1Vg
