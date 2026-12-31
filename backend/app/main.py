@@ -16,6 +16,7 @@ from app.database.mongodb import (
     cleanup_expired_auth_data,
 )
 from app.routes.auth import router as auth_router
+from app.routes.admin import router as admin_router
 
 
 @asynccontextmanager
@@ -62,7 +63,8 @@ print(f"[SECURITY 5.2] cookies -> HttpOnly=True  Secure={config.COOKIE_SECURE}  
 if not config.COOKIE_SECURE:
     print("[SECURITY 5.2] WARNING: Secure=False -> OK for localhost (http), MUST be true in production (https)")
 
-app.include_router(auth_router)  # all /auth routes are in routes/auth.py
+app.include_router(auth_router)   # all /auth routes are in routes/auth.py
+app.include_router(admin_router)  # /admin routes (database viewer) are in routes/admin.py
 
 # Global error handlers for validation errors, HTTP exceptions, and unexpected errors
 app.add_exception_handler(RequestValidationError, handle_validation_error)

@@ -48,7 +48,8 @@ async function getCsrfToken(): Promise<string | null> {
 
 // ---------- One helper for every request ----------
 
-async function sendRequest<T>(
+// exported so adminService can reuse it (adds the CSRF header on POST)
+export async function sendRequest<T>(
   url: string,
   method: string,
   body?: unknown,
