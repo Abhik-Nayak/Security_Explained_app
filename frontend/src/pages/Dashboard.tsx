@@ -66,6 +66,15 @@ function Dashboard() {
         </tbody>
       </table>
 
+      <div className="dashboard-links">
+        <button className="db-open-button" onClick={() => navigate("/database")}>
+          🗄️ Open database viewer
+        </button>
+        <button className="hiw-open-button" onClick={() => navigate("/how-it-works")}>
+          ▶ How it works
+        </button>
+      </div>
+
       <h2 className="panel-title">JWT test panel (Phase 4)</h2>
       <div className="jwt-buttons">
         <button onClick={handleCallJwtApiClick}>Call JWT API</button>

@@ -15,6 +15,9 @@ function LoginPage() {
       <p className="switch-link">
         Don't have an account? <Link to="/register">Register</Link>
       </p>
+      <p className="switch-link">
+        <Link to="/how-it-works">▶ See how login works (animated)</Link>
+      </p>
     </div>
   );
 }

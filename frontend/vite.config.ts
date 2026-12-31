@@ -9,6 +9,8 @@ export default defineConfig({
     proxy: {
       // Any request to /auth/... from React is forwarded to FastAPI
       "/auth": "http://localhost:8000",
+      // Database viewer API (separate feature)
+      "/admin": "http://localhost:8000",
     },
   },
 });
